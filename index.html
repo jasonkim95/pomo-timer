@@ -1,0 +1,1236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Focus Dashboard — Pomodoro + Streaks</title>
+  <meta name="description" content="A polished Pomodoro focus dashboard with streaks and stats. Built with HTML, CSS, and vanilla JavaScript." />
+
+  <style>
+    /* =========================================================
+      Focus Dashboard (Single-file project)
+      Tech: HTML + CSS + Vanilla JS
+      Data: localStorage (works offline)
+    ========================================================= */
+
+    :root{
+      --bg: #0b1020;
+      --panel: rgba(255,255,255,0.08);
+      --panel-strong: rgba(255,255,255,0.12);
+      --text: rgba(255,255,255,0.92);
+      --muted: rgba(255,255,255,0.68);
+      --border: rgba(255,255,255,0.14);
+      --shadow: 0 18px 60px rgba(0,0,0,0.45);
+      --accent: #7c5cff; /* customizable */
+      --good: #37d67a;
+      --warn: #ffcc66;
+      --danger: #ff5c7a;
+
+      --radius: 18px;
+      --radius-sm: 14px;
+      --pad: 18px;
+
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+    }
+
+    /* Light theme variables (we toggle by [leading attr] on <html>) */
+    html[data-theme="light"]{
+      --bg: #f6f7fb;
+      --panel: rgba(16,24,40,0.06);
+      --panel-strong: rgba(16,24,40,0.09);
+      --text: rgba(16,24,40,0.92);
+      --muted: rgba(16,24,40,0.62);
+      --border: rgba(16,24,40,0.14);
+      --shadow: 0 18px 60px rgba(16,24,40,0.18);
+    }
+
+    *{ box-sizing: border-box; }
+    html, body{ height:100%; }
+    body{
+      margin: 0;
+      font-family: var(--sans);
+      color: var(--text);
+      background:
+        radial-gradient(900px 600px at 20% 15%, color-mix(in srgb, var(--accent) 32%, transparent), transparent 60%),
+        radial-gradient(800px 500px at 80% 10%, rgba(56,189,248,0.22), transparent 55%),
+        radial-gradient(900px 700px at 50% 85%, rgba(34,197,94,0.16), transparent 60%),
+        var(--bg);
+      overflow-x: hidden;
+    }
+
+    /* Subtle animated grain */
+    .grain{
+      pointer-events:none;
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='.20'/%3E%3C/svg%3E");
+      mix-blend-mode: overlay;
+      opacity: 0.35;
+      animation: drift 10s linear infinite;
+    }
+    @keyframes drift{
+      0%{ transform: translate3d(0,0,0); }
+      100%{ transform: translate3d(-2%, -2%, 0); }
+    }
+
+    .wrap{
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 28px 18px 42px;
+    }
+
+    header{
+      display:flex;
+      gap: 14px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+
+    .brand{
+      display:flex;
+      gap: 12px;
+      align-items: center;
+      min-width: 240px;
+    }
+    .logo{
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      background:
+        radial-gradient(circle at 30% 30%, rgba(255,255,255,0.35), transparent 55%),
+        linear-gradient(135deg, color-mix(in srgb, var(--accent) 90%, white), color-mix(in srgb, var(--accent) 50%, black));
+      box-shadow: 0 10px 28px rgba(0,0,0,0.25);
+      border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    }
+    .brand h1{
+      font-size: 16px;
+      line-height: 1.2;
+      margin: 0;
+      letter-spacing: 0.2px;
+    }
+    .brand p{
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .top-actions{
+      display:flex;
+      gap: 10px;
+      align-items:center;
+    }
+
+    .pill{
+      display:inline-flex;
+      align-items:center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--panel) 90%, transparent);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.10);
+      backdrop-filter: blur(10px);
+      font-size: 13px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .btn{
+      appearance: none;
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--panel-strong) 90%, transparent);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.12);
+      backdrop-filter: blur(10px);
+      transition: transform .12s ease, border-color .12s ease, background .12s ease;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .btn:hover{ transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+    .btn:active{ transform: translateY(0px) scale(0.99); }
+
+    .btn.primary{
+      border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+      background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 65%, transparent), color-mix(in srgb, var(--panel-strong) 92%, transparent));
+    }
+
+    .grid{
+      display:grid;
+      grid-template-columns: 1.3fr 0.9fr;
+      gap: 14px;
+    }
+
+    .card{
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--panel) 92%, transparent);
+      box-shadow: var(--shadow);
+      border-radius: var(--radius);
+      padding: var(--pad);
+      backdrop-filter: blur(12px);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before{
+      content:"";
+      position:absolute;
+      inset:-2px;
+      background:
+        radial-gradient(800px 260px at 10% 0%, rgba(255,255,255,0.10), transparent 60%),
+        radial-gradient(700px 260px at 90% 0%, rgba(255,255,255,0.08), transparent 60%);
+      pointer-events:none;
+    }
+
+    .card h2{
+      margin: 0 0 10px;
+      font-size: 14px;
+      letter-spacing: 0.2px;
+      color: color-mix(in srgb, var(--text) 92%, var(--muted));
+    }
+
+    .timer-row{
+      display:grid;
+      grid-template-columns: 1fr 1.2fr;
+      gap: 14px;
+      align-items: center;
+      margin-top: 6px;
+    }
+
+    .ring-wrap{
+      display:grid;
+      place-items:center;
+      padding: 8px;
+    }
+
+    .time{
+      font-family: var(--mono);
+      font-size: 52px;
+      letter-spacing: 0.5px;
+      margin: 10px 0 8px;
+      text-align: center;
+    }
+
+    .mode{
+      text-align:center;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .chip-row{
+      display:flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0 0;
+      justify-content: center;
+    }
+
+    .chip{
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--panel-strong) 92%, transparent);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 8px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: transform .12s ease, border-color .12s ease;
+    }
+    .chip:hover{ transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+    .chip.active{
+      border-color: color-mix(in srgb, var(--accent) 70%, var(--border));
+      box-shadow: 0 10px 28px rgba(0,0,0,0.18);
+    }
+
+    .controls{
+      display:flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items:center;
+      justify-content: center;
+      margin-top: 10px;
+    }
+
+    .hint{
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      text-align:center;
+    }
+
+    .stats{
+      display:grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .stat{
+      padding: 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--panel-strong) 92%, transparent);
+    }
+    .stat .k{ font-size: 12px; color: var(--muted); }
+    .stat .v{ font-size: 18px; font-weight: 800; margin-top: 4px; }
+
+    .right-col{
+      display:flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .list{
+      display:flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .row{
+      display:flex;
+      align-items:center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--panel-strong) 92%, transparent);
+    }
+
+    .row strong{ font-size: 13px; }
+    .row span{ font-size: 12px; color: var(--muted); }
+
+    .mini{
+      display:grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .bar{
+      height: 74px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--panel-strong) 92%, transparent);
+      display:flex;
+      align-items: flex-end;
+      padding: 6px;
+      position: relative;
+      overflow: hidden;
+    }
+    .bar > i{
+      display:block;
+      width: 100%;
+      height: 10%;
+      border-radius: 10px;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 85%, white), color-mix(in srgb, var(--accent) 65%, black));
+      transition: height .25s ease;
+    }
+    .bar em{
+      position:absolute;
+      left: 8px;
+      top: 8px;
+      font-style: normal;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* Settings drawer */
+    .drawer{
+      position: fixed;
+      right: 16px;
+      top: 16px;
+      width: min(380px, calc(100vw - 32px));
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--panel) 92%, transparent);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+      padding: 14px;
+      transform: translateY(-12px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .16s ease, transform .16s ease;
+      z-index: 20;
+    }
+    .drawer.open{
+      opacity: 1;
+      transform: translateY(0px);
+      pointer-events: auto;
+    }
+    .drawer h3{
+      margin: 0 0 10px;
+      font-size: 13px;
+      color: color-mix(in srgb, var(--text) 92%, var(--muted));
+    }
+    .drawer .field{
+      display:flex;
+      align-items:center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+      border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    }
+    .drawer label{ font-size: 12px; color: var(--muted); }
+    .drawer select, .drawer input[type="color"]{
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--panel-strong) 92%, transparent);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 8px 10px;
+      font-weight: 700;
+      font-size: 12px;
+      outline: none;
+    }
+    .toggle{
+      display:flex;
+      align-items:center;
+      gap: 10px;
+    }
+    .switch{
+      width: 44px;
+      height: 26px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--panel-strong) 92%, transparent);
+      position: relative;
+      cursor: pointer;
+    }
+    .switch i{
+      position:absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(255,255,255,0.55), rgba(255,255,255,0.20));
+      border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+      transition: transform .16s ease;
+    }
+    .switch.on{
+      border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+    }
+    .switch.on i{
+      transform: translateX(18px);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 70%, white), color-mix(in srgb, var(--accent) 40%, black));
+    }
+
+    /* Responsive */
+    @media (max-width: 900px){
+      .grid{ grid-template-columns: 1fr; }
+      .timer-row{ grid-template-columns: 1fr; }
+      header{ flex-wrap: wrap; }
+      .brand{ min-width: unset; }
+      .stats{ grid-template-columns: 1fr; }
+    }
+
+    /* Small “pop” animation for finishing a session */
+    @keyframes pop{
+      0%{ transform: scale(1); }
+      30%{ transform: scale(1.03); }
+      100%{ transform: scale(1); }
+    }
+    .pop{ animation: pop .35s ease; }
+
+    /* Accessible focus states */
+    :focus-visible{
+      outline: 2px solid color-mix(in srgb, var(--accent) 70%, white);
+      outline-offset: 2px;
+      border-radius: 12px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="grain"></div>
+
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <h1>Focus Dashboard</h1>
+          <p>Pomodoro timer + streaks + stats (offline)</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="pill" id="todayPill">Today: 0 focus min • 0 sessions</div>
+        <button class="btn" id="openSettings" type="button">Settings</button>
+      </div>
+    </header>
+
+    <main class="grid">
+      <!-- LEFT: Timer -->
+      <section class="card" aria-labelledby="timerTitle">
+        <h2 id="timerTitle">Timer</h2>
+
+        <div class="timer-row">
+          <div class="ring-wrap">
+            <!-- Progress ring (SVG) -->
+            <svg width="220" height="220" viewBox="0 0 220 220" role="img" aria-label="Timer progress">
+              <!-- Track -->
+              <circle cx="110" cy="110" r="92" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="16"></circle>
+
+              <!-- Progress (we animate stroke-dashoffset in JS) -->
+              <circle
+                id="progressRing"
+                cx="110" cy="110" r="92"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="16"
+                stroke-linecap="round"
+                transform="rotate(-90 110 110)"
+                style="color: var(--accent);"
+              ></circle>
+
+              <!-- Center dot glow -->
+              <circle cx="110" cy="110" r="6" fill="rgba(255,255,255,0.35)"></circle>
+            </svg>
+
+            <div class="time" id="timeDisplay">25:00</div>
+            <div class="mode" id="modeDisplay">Focus</div>
+          </div>
+
+          <div>
+            <div class="chip-row" role="tablist" aria-label="Presets">
+              <button class="chip active" id="preset25" type="button" aria-selected="true">25 / 5</button>
+              <button class="chip" id="preset50" type="button" aria-selected="false">50 / 10</button>
+              <button class="chip" id="presetCustom" type="button" aria-selected="false">Custom</button>
+            </div>
+
+            <div class="controls" style="margin-top:14px">
+              <button class="btn primary" id="startPause" type="button">Start</button>
+              <button class="btn" id="reset" type="button">Reset</button>
+              <button class="btn" id="skip" type="button">Skip</button>
+            </div>
+
+            <div class="hint">
+              Shortcuts: Space = start/pause • R = reset • S = skip
+            </div>
+
+            <div class="stats" aria-label="Quick stats">
+              <div class="stat">
+                <div class="k">Streak</div>
+                <div class="v" id="streakValue">0 days</div>
+              </div>
+              <div class="stat">
+                <div class="k">Focus today</div>
+                <div class="v" id="focusTodayValue">0 min</div>
+              </div>
+              <div class="stat">
+                <div class="k">Sessions today</div>
+                <div class="v" id="sessionsTodayValue">0</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT: Stats + streak + week bars -->
+      <aside class="right-col">
+        <section class="card" aria-labelledby="insightsTitle">
+          <h2 id="insightsTitle">Insights</h2>
+
+          <div class="list">
+            <div class="row">
+              <div>
+                <strong>Best streak</strong><br />
+                <span id="bestStreak">0 days</span>
+              </div>
+              <div class="pill" id="modePill">Mode: Focus</div>
+            </div>
+
+            <div class="row">
+              <div>
+                <strong>Weekly focus</strong><br />
+                <span id="weekTotal">0 min total</span>
+              </div>
+              <div class="pill" id="weekAvg">0 min/day</div>
+            </div>
+          </div>
+
+          <div class="mini" aria-label="Weekly bars" id="weekBars">
+            <!-- Bars get created by JS -->
+          </div>
+
+          <div class="hint" style="margin-top:12px">
+            Tip: Your stats save automatically (localStorage).
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="aboutTitle">
+          <h2 id="aboutTitle">About this project</h2>
+          <div style="color:var(--muted); font-size:13px; line-height:1.55">
+            This is a clean, offline-first Pomodoro dashboard you can show in your portfolio.
+            It demonstrates UI polish, state management, timers, accessibility, and saving data locally.
+            Open the Settings panel to customize theme and accent color.
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Settings Drawer -->
+  <div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Settings">
+    <h3>Settings</h3>
+
+    <div class="field">
+      <label for="themeSelect">Theme</label>
+      <select id="themeSelect">
+        <option value="system">System</option>
+        <option value="dark">Dark</option>
+        <option value="light">Light</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="accentPicker">Accent color</label>
+      <input id="accentPicker" type="color" value="#7c5cff" />
+    </div>
+
+    <div class="field">
+      <label>Sound</label>
+      <div class="toggle">
+        <div class="switch" id="soundSwitch" role="switch" aria-checked="true" tabindex="0"><i></i></div>
+      </div>
+    </div>
+
+    <div class="field">
+      <button class="btn" id="closeSettings" type="button">Close</button>
+      <button class="btn" id="wipeData" type="button" title="Clears stats and preferences">Reset data</button>
+    </div>
+
+    <div class="hint" style="text-align:left; margin-top:8px">
+      Reset data clears streaks and weekly stats (useful while testing).
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================
+      Focus Dashboard — Vanilla JS
+      What you learn here:
+      - Timer loop with setInterval
+      - UI updates from state
+      - Saving/loading from localStorage
+      - Streak logic based on dates
+      - Simple data visualization (weekly bars)
+    ========================================================= */
+
+    // ---------- Helpers ----------
+    const $ = (sel) => document.querySelector(sel);
+
+    function clamp(n, min, max){ return Math.max(min, Math.min(max, n)); }
+
+    function pad2(n){ return String(n).padStart(2, "0"); }
+
+    function formatMMSS(totalSeconds){
+      const m = Math.floor(totalSeconds / 60);
+      const s = totalSeconds % 60;
+      return `${pad2(m)}:${pad2(s)}`;
+    }
+
+    // Date key: YYYY-MM-DD (good for daily stats/streaks)
+    function dateKey(d = new Date()){
+      const yr = d.getFullYear();
+      const mo = pad2(d.getMonth() + 1);
+      const da = pad2(d.getDate());
+      return `${yr}-${mo}-${da}`;
+    }
+
+    // Get last 7 days (including today) as keys, oldest -> newest
+    function last7DayKeys(){
+      const out = [];
+      const now = new Date();
+      for(let i = 6; i >= 0; i--){
+        const d = new Date(now);
+        d.setDate(now.getDate() - i);
+        out.push(dateKey(d));
+      }
+      return out;
+    }
+
+    // ---------- Storage ----------
+    const STORAGE_KEY = "focus_dashboard_v1";
+
+    function loadStore(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if(!raw) return null;
+        return JSON.parse(raw);
+      }catch(e){
+        console.warn("Could not load storage:", e);
+        return null;
+      }
+    }
+
+    function saveStore(){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    }
+
+    // ---------- Default state ----------
+    const DEFAULTS = {
+      prefs: {
+        theme: "system",     // system | dark | light
+        accent: "#7c5cff",
+        sound: true
+      },
+      timer: {
+        focusMinutes: 25,
+        breakMinutes: 5,
+        mode: "focus",       // focus | break
+        remainingSec: 25 * 60,
+        running: false,
+        startedAt: null      // timestamp when started (optional)
+      },
+      stats: {
+        // perDay: { "YYYY-MM-DD": { focusMin: number, sessions: number } }
+        perDay: {},
+        streak: 0,
+        bestStreak: 0,
+        lastActiveDay: null  // last day we recorded a completed focus session
+      }
+    };
+
+    // Merge loaded store onto defaults safely
+    const store = (function initStore(){
+      const loaded = loadStore();
+      if(!loaded) return structuredClone(DEFAULTS);
+
+      // Minimal safe merge:
+      const merged = structuredClone(DEFAULTS);
+      if(loaded.prefs) Object.assign(merged.prefs, loaded.prefs);
+      if(loaded.timer) Object.assign(merged.timer, loaded.timer);
+      if(loaded.stats) Object.assign(merged.stats, loaded.stats);
+
+      // Ensure required shapes exist
+      merged.stats.perDay ||= {};
+      return merged;
+    })();
+
+    // ---------- DOM refs ----------
+    const timeDisplay = $("#timeDisplay");
+    const modeDisplay = $("#modeDisplay");
+    const startPauseBtn = $("#startPause");
+    const resetBtn = $("#reset");
+    const skipBtn = $("#skip");
+
+    const streakValue = $("#streakValue");
+    const bestStreakEl = $("#bestStreak");
+    const focusTodayValue = $("#focusTodayValue");
+    const sessionsTodayValue = $("#sessionsTodayValue");
+
+    const todayPill = $("#todayPill");
+    const modePill = $("#modePill");
+
+    const weekBars = $("#weekBars");
+    const weekTotal = $("#weekTotal");
+    const weekAvg = $("#weekAvg");
+
+    const progressRing = $("#progressRing");
+
+    const preset25 = $("#preset25");
+    const preset50 = $("#preset50");
+    const presetCustom = $("#presetCustom");
+
+    const drawer = $("#drawer");
+    const openSettings = $("#openSettings");
+    const closeSettings = $("#closeSettings");
+    const themeSelect = $("#themeSelect");
+    const accentPicker = $("#accentPicker");
+    const soundSwitch = $("#soundSwitch");
+    const wipeDataBtn = $("#wipeData");
+
+    // ---------- Progress ring setup ----------
+    const R = 92;
+    const CIRC = 2 * Math.PI * R;
+    progressRing.style.strokeDasharray = `${CIRC}`;
+    progressRing.style.strokeDashoffset = `${CIRC}`;
+
+    function setRingProgress(progress01){
+      // progress01: 0..1 (1 = full)
+      const p = clamp(progress01, 0, 1);
+      progressRing.style.strokeDashoffset = String(CIRC * (1 - p));
+    }
+
+    // ---------- Theme + Accent ----------
+    function applyTheme(){
+      const pref = store.prefs.theme;
+
+      // "system" uses prefers-color-scheme
+      if(pref === "system"){
+        document.documentElement.removeAttribute("data-theme");
+      }else{
+        document.documentElement.setAttribute("data-theme", pref);
+      }
+    }
+
+    function applyAccent(){
+      document.documentElement.style.setProperty("--accent", store.prefs.accent);
+      accentPicker.value = store.prefs.accent;
+    }
+
+    function applySoundSwitch(){
+      const on = !!store.prefs.sound;
+      soundSwitch.classList.toggle("on", on);
+      soundSwitch.setAttribute("aria-checked", on ? "true" : "false");
+    }
+
+    // ---------- Stats logic ----------
+    function ensureDay(key){
+      if(!store.stats.perDay[key]){
+        store.stats.perDay[key] = { focusMin: 0, sessions: 0 };
+      }
+      return store.stats.perDay[key];
+    }
+
+    function getTodayStats(){
+      const k = dateKey();
+      return ensureDay(k);
+    }
+
+    function computeStreakFromLastActive(){
+      // Streak is based on consecutive days with at least one completed focus session.
+      // We store lastActiveDay whenever a focus session completes.
+
+      if(!store.stats.lastActiveDay){
+        store.stats.streak = 0;
+        store.stats.bestStreak = Math.max(store.stats.bestStreak, store.stats.streak);
+        return;
+      }
+
+      const last = new Date(store.stats.lastActiveDay + "T00:00:00");
+      const today = new Date(dateKey() + "T00:00:00");
+      const diffDays = Math.round((today - last) / (1000 * 60 * 60 * 24));
+
+      // If you were active today, streak remains as stored.
+      // If you were active yesterday, streak remains as stored.
+      // If gap > 1, streak resets to 0 (until you complete another focus session today).
+      if(diffDays > 1){
+        store.stats.streak = 0;
+      }
+
+      store.stats.bestStreak = Math.max(store.stats.bestStreak, store.stats.streak);
+    }
+
+    // ---------- Timer logic ----------
+    let tickHandle = null;
+
+    function totalModeSeconds(){
+      const t = store.timer;
+      return (t.mode === "focus" ? t.focusMinutes : t.breakMinutes) * 60;
+    }
+
+    function setMode(mode){
+      store.timer.mode = mode;
+      store.timer.running = false;
+      store.timer.startedAt = null;
+      store.timer.remainingSec = totalModeSeconds();
+      stopTick();
+      saveStore();
+      renderAll();
+    }
+
+    function startTick(){
+      if(tickHandle) return;
+      tickHandle = setInterval(onTick, 250); // smoother UI feel
+    }
+
+    function stopTick(){
+      if(!tickHandle) return;
+      clearInterval(tickHandle);
+      tickHandle = null;
+    }
+
+    function onTick(){
+      if(!store.timer.running) return;
+
+      // Count down by real time (handles tab sleeping better)
+      const now = Date.now();
+      if(!store.timer.startedAt) store.timer.startedAt = now;
+
+      const elapsedMs = now - store.timer.startedAt;
+      const elapsedSec = Math.floor(elapsedMs / 1000);
+
+      const base = totalModeSeconds();
+      const remaining = base - elapsedSec;
+
+      store.timer.remainingSec = clamp(remaining, 0, base);
+
+      if(store.timer.remainingSec <= 0){
+        // Mode finished
+        store.timer.running = false;
+        store.timer.startedAt = null;
+
+        if(store.timer.mode === "focus"){
+          onFocusCompleted();
+          beep();
+          flashPop();
+          // Switch to break automatically
+          store.timer.mode = "break";
+        }else{
+          beep();
+          flashPop();
+          // Switch back to focus automatically
+          store.timer.mode = "focus";
+        }
+
+        // Reset remaining for new mode
+        store.timer.remainingSec = totalModeSeconds();
+
+        saveStore();
+      }
+
+      renderTimerOnly();
+    }
+
+    function flashPop(){
+      // Adds a quick animation to the main timer card
+      const timerCard = $("#timerTitle").closest(".card");
+      timerCard.classList.remove("pop");
+      void timerCard.offsetWidth; // restart animation
+      timerCard.classList.add("pop");
+    }
+
+    function onFocusCompleted(){
+      const todayKey = dateKey();
+      const day = ensureDay(todayKey);
+
+      // Add focus minutes (the full focus block size)
+      day.focusMin += store.timer.focusMinutes;
+      day.sessions += 1;
+
+      // Streak update
+      const last = store.stats.lastActiveDay; // YYYY-MM-DD
+      if(!last){
+        store.stats.streak = 1;
+      }else{
+        const lastDate = new Date(last + "T00:00:00");
+        const todayDate = new Date(todayKey + "T00:00:00");
+        const diffDays = Math.round((todayDate - lastDate) / (1000 * 60 * 60 * 24));
+
+        if(diffDays === 0){
+          // Multiple sessions same day: keep streak
+        }else if(diffDays === 1){
+          store.stats.streak += 1;
+        }else{
+          store.stats.streak = 1; // streak restarts
+        }
+      }
+
+      store.stats.lastActiveDay = todayKey;
+      store.stats.bestStreak = Math.max(store.stats.bestStreak, store.stats.streak);
+    }
+
+    function toggleRunning(){
+      if(store.timer.running){
+        // Pausing: convert remainingSec into a new "base" by adjusting minutes?
+        // Simpler: keep remainingSec, but we need a start time reference.
+        store.timer.running = false;
+        store.timer.startedAt = null;
+        stopTick();
+      }else{
+        store.timer.running = true;
+
+        // If user previously paused, remainingSec is not full base.
+        // We simulate "startedAt" such that elapsedSec matches (base - remainingSec).
+        const base = totalModeSeconds();
+        const elapsedAlready = base - store.timer.remainingSec;
+        store.timer.startedAt = Date.now() - (elapsedAlready * 1000);
+
+        startTick();
+      }
+      saveStore();
+      renderAll();
+    }
+
+    function resetTimer(){
+      store.timer.running = false;
+      store.timer.startedAt = null;
+      store.timer.remainingSec = totalModeSeconds();
+      stopTick();
+      saveStore();
+      renderAll();
+    }
+
+    function skipMode(){
+      // Skipping does NOT record stats (only completing focus records stats)
+      store.timer.running = false;
+      store.timer.startedAt = null;
+      store.timer.mode = (store.timer.mode === "focus") ? "break" : "focus";
+      store.timer.remainingSec = totalModeSeconds();
+      stopTick();
+      saveStore();
+      renderAll();
+    }
+
+    // ---------- Sound (tiny beep) ----------
+    function beep(){
+      if(!store.prefs.sound) return;
+
+      // Web Audio beep (no external file)
+      try{
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioContext();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = "sine";
+        osc.frequency.value = store.timer.mode === "focus" ? 740 : 520;
+
+        gain.gain.value = 0.0001;
+        gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.24);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start();
+        osc.stop(ctx.currentTime + 0.26);
+
+        osc.onended = () => ctx.close();
+      }catch(e){
+        // If audio fails, we just do nothing (still OK).
+      }
+    }
+
+    // ---------- Weekly bars ----------
+    function renderWeekBars(){
+      const keys = last7DayKeys();
+      const vals = keys.map(k => (store.stats.perDay[k]?.focusMin || 0));
+      const max = Math.max(1, ...vals);
+
+      weekBars.innerHTML = "";
+      const dayLabels = ["M","T","W","T","F","S","S"]; // simple labels
+
+      // Determine which label matches today minus 6..0 (rough labeling)
+      // We'll label by actual weekday for polish
+      const now = new Date();
+      const labels = keys.map(k => {
+        const d = new Date(k + "T00:00:00");
+        const wd = d.getDay(); // 0 Sun ... 6 Sat
+        const map = ["S","M","T","W","T","F","S"];
+        return map[wd];
+      });
+
+      keys.forEach((k, idx) => {
+        const minutes = store.stats.perDay[k]?.focusMin || 0;
+        const pct = clamp(minutes / max, 0, 1);
+        const bar = document.createElement("div");
+        bar.className = "bar";
+
+        const fill = document.createElement("i");
+        fill.style.height = `${Math.round(pct * 100)}%`;
+
+        const label = document.createElement("em");
+        label.textContent = labels[idx];
+
+        bar.appendChild(label);
+        bar.appendChild(fill);
+        weekBars.appendChild(bar);
+      });
+
+      const total = vals.reduce((a,b)=>a+b, 0);
+      const avg = Math.round(total / 7);
+      weekTotal.textContent = `${total} min total`;
+      weekAvg.textContent = `${avg} min/day`;
+    }
+
+    // ---------- Rendering ----------
+    function renderTimerOnly(){
+      const t = store.timer;
+
+      timeDisplay.textContent = formatMMSS(t.remainingSec);
+      modeDisplay.textContent = (t.mode === "focus") ? "Focus" : "Break";
+      modePill.textContent = `Mode: ${(t.mode === "focus") ? "Focus" : "Break"}`;
+
+      startPauseBtn.textContent = t.running ? "Pause" : "Start";
+
+      // Progress: how much time has passed in the current mode
+      const base = totalModeSeconds();
+      const progress = base === 0 ? 0 : (1 - (t.remainingSec / base));
+      setRingProgress(progress);
+
+      // Update "Today pill"
+      const today = getTodayStats();
+      todayPill.textContent = `Today: ${today.focusMin} focus min • ${today.sessions} sessions`;
+    }
+
+    function renderStats(){
+      computeStreakFromLastActive();
+
+      const today = getTodayStats();
+      streakValue.textContent = `${store.stats.streak} days`;
+      bestStreakEl.textContent = `${store.stats.bestStreak} days`;
+      focusTodayValue.textContent = `${today.focusMin} min`;
+      sessionsTodayValue.textContent = `${today.sessions}`;
+
+      renderWeekBars();
+    }
+
+    function renderPresetsActive(active){
+      // active: "25" | "50" | "custom"
+      const all = [preset25, preset50, presetCustom];
+      all.forEach(btn => btn.classList.remove("active"));
+
+      preset25.setAttribute("aria-selected", active === "25" ? "true" : "false");
+      preset50.setAttribute("aria-selected", active === "50" ? "true" : "false");
+      presetCustom.setAttribute("aria-selected", active === "custom" ? "true" : "false");
+
+      if(active === "25") preset25.classList.add("active");
+      if(active === "50") preset50.classList.add("active");
+      if(active === "custom") presetCustom.classList.add("active");
+    }
+
+    function renderAll(){
+      applyTheme();
+      applyAccent();
+      applySoundSwitch();
+      themeSelect.value = store.prefs.theme;
+
+      renderTimerOnly();
+      renderStats();
+    }
+
+    // ---------- Presets ----------
+    function setPreset(focusMin, breakMin, activeKey){
+      store.timer.focusMinutes = focusMin;
+      store.timer.breakMinutes = breakMin;
+
+      // Keep the current mode, but reset time to match new durations
+      store.timer.running = false;
+      store.timer.startedAt = null;
+      store.timer.remainingSec = totalModeSeconds();
+      stopTick();
+
+      saveStore();
+      renderPresetsActive(activeKey);
+      renderAll();
+    }
+
+    preset25.addEventListener("click", () => setPreset(25, 5, "25"));
+    preset50.addEventListener("click", () => setPreset(50, 10, "50"));
+
+    presetCustom.addEventListener("click", () => {
+      // Simple prompt-based custom set (beginner-friendly and minimal UI)
+      const f = Number(prompt("Focus minutes (1-180):", String(store.timer.focusMinutes)));
+      const b = Number(prompt("Break minutes (1-60):", String(store.timer.breakMinutes)));
+
+      if(!Number.isFinite(f) || !Number.isFinite(b)) return;
+
+      const focus = clamp(Math.round(f), 1, 180);
+      const brk = clamp(Math.round(b), 1, 60);
+
+      setPreset(focus, brk, "custom");
+    });
+
+    // ---------- Controls ----------
+    startPauseBtn.addEventListener("click", toggleRunning);
+    resetBtn.addEventListener("click", resetTimer);
+    skipBtn.addEventListener("click", skipMode);
+
+    // Keyboard shortcuts (avoid triggering while typing into a field)
+    window.addEventListener("keydown", (e) => {
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+      if(tag === "input" || tag === "select" || tag === "textarea") return;
+
+      if(e.code === "Space"){
+        e.preventDefault();
+        toggleRunning();
+      }
+      if(e.key.toLowerCase() === "r"){
+        resetTimer();
+      }
+      if(e.key.toLowerCase() === "s"){
+        skipMode();
+      }
+      if(e.key.toLowerCase() === "escape"){
+        closeDrawer();
+      }
+    });
+
+    // ---------- Drawer ----------
+    function openDrawer(){
+      drawer.classList.add("open");
+      drawer.focus?.();
+    }
+    function closeDrawer(){
+      drawer.classList.remove("open");
+    }
+
+    openSettings.addEventListener("click", openDrawer);
+    closeSettings.addEventListener("click", closeDrawer);
+
+    // Close drawer if clicking outside it
+    window.addEventListener("click", (e) => {
+      if(!drawer.classList.contains("open")) return;
+      const clickedInside = drawer.contains(e.target) || openSettings.contains(e.target);
+      if(!clickedInside) closeDrawer();
+    });
+
+    // ---------- Preferences ----------
+    themeSelect.addEventListener("change", () => {
+      store.prefs.theme = themeSelect.value;
+      saveStore();
+      renderAll();
+    });
+
+    accentPicker.addEventListener("input", () => {
+      store.prefs.accent = accentPicker.value;
+      saveStore();
+      applyAccent();
+    });
+
+    function toggleSound(){
+      store.prefs.sound = !store.prefs.sound;
+      saveStore();
+      applySoundSwitch();
+    }
+
+    soundSwitch.addEventListener("click", toggleSound);
+    soundSwitch.addEventListener("keydown", (e) => {
+      if(e.key === "Enter" || e.key === " "){
+        e.preventDefault();
+        toggleSound();
+      }
+    });
+
+    // Clear all data (useful while testing or if user wants a clean slate)
+    wipeDataBtn.addEventListener("click", () => {
+      const ok = confirm("Reset all saved data and preferences?");
+      if(!ok) return;
+      localStorage.removeItem(STORAGE_KEY);
+
+      // Reset in-memory store
+      const fresh = structuredClone(DEFAULTS);
+      Object.keys(store).forEach(k => delete store[k]);
+      Object.assign(store, fresh);
+
+      stopTick();
+      renderAll();
+      closeDrawer();
+    });
+
+    // ---------- Startup ----------
+    function detectActivePreset(){
+      const { focusMinutes, breakMinutes } = store.timer;
+      if(focusMinutes === 25 && breakMinutes === 5) return "25";
+      if(focusMinutes === 50 && breakMinutes === 10) return "50";
+      return "custom";
+    }
+
+    // If the timer was running last time, we will NOT auto-run on reload
+    // (this is safer). You can upgrade this later by storing start timestamp.
+    store.timer.running = false;
+    store.timer.startedAt = null;
+
+    renderPresetsActive(detectActivePreset());
+    renderAll();
+  </script>
+</body>
+</html>
